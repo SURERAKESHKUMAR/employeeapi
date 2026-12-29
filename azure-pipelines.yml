@@ -8,28 +8,75 @@ pool:
 variables:
   buildConfiguration: 'Release'
 
-steps:
-  - task: UseDotNet@2
-    displayName: 'Install .NET SDK'
-    inputs:
-      packageType: 'sdk'
-      version: '10.x'
+stages:
 
-  - script: dotnet restore EmployeeAPI/EmployeeAPI.csproj
-    displayName: 'Restore NuGet packages'
+# CI: Build and publish application
+- stage: Build
+  displayName: 'Build and Test'
+  jobs:
+  - job: BuildEmployeeAPI
+    displayName: 'Build Employee API'
+    steps:
 
-  - script: dotnet build EmployeeAPI/EmployeeAPI.csproj --configuration $(buildConfiguration) --no-restore
-    displayName: 'Build EmployeeAPI'
+    - task: UseDotNet@2
+      displayName: 'Install .NET SDK'
+      inputs:
+        packageType: 'sdk'
+        version: '10.x'
 
-  - script: dotnet test EmployeeAPI/EmployeeAPI.csproj --configuration $(buildConfiguration) --no-build
-    displayName: 'Run tests'
+    - script: dotnet restore EmployeeAPI/EmployeeAPI.csproj
+      displayName: 'Restore NuGet packages'
 
-  - script: dotnet publish EmployeeAPI/EmployeeAPI.csproj --configuration $(buildConfiguration) --output $(Build.ArtifactStagingDirectory)/publish
-    displayName: 'Publish application'
+    - script: dotnet build EmployeeAPI/EmployeeAPI.csproj --configuration $(buildConfiguration) --no-restore
+      displayName: 'Build EmployeeAPI'
 
-  - task: PublishBuildArtifacts@1
-    displayName: 'Publish build artifact'
-    inputs:
-      PathtoPublish: '$(Build.ArtifactStagingDirectory)/publish'
-      ArtifactName: 'EmployeeAPI'
-      publishLocation: 'Container'
+    - script: dotnet test EmployeeAPI/EmployeeAPI.csproj --configuration $(buildConfiguration) --no-build
+      displayName: 'Run tests'
+
+    - script: dotnet publish EmployeeAPI/EmployeeAPI.csproj --configuration $(buildConfiguration) --output $(Build.ArtifactStagingDirectory)/publish
+      displayName: 'Publish application'
+
+    - task: ArchiveFiles@2
+      displayName: 'Create deployment ZIP'
+      inputs:
+        rootFolderOrFile: '$(Build.ArtifactStagingDirectory)/publish'
+        includeRootFolder: false
+        archiveType: 'zip'
+        archiveFile: '$(Build.ArtifactStagingDirectory)/EmployeeAPI.zip'
+        replaceExistingArchive: true
+
+    - task: PublishPipelineArtifact@1
+      displayName: 'Publish deployment artifact'
+      inputs:
+        targetPath: '$(Build.ArtifactStagingDirectory)/EmployeeAPI.zip'
+        artifact: 'EmployeeAPI'
+
+# CD: Deploy to Azure App Service
+- stage: Deploy
+  displayName: 'Deploy to Azure App Service'
+  dependsOn: Build
+  condition: succeeded()
+
+  jobs:
+  - deployment: DeployEmployeeAPI
+    displayName: 'Deploy EmployeeAPI'
+    environment: 'EmployeeAPI-Dev'
+
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+
+          - task: DownloadPipelineArtifact@2
+            displayName: 'Download deployment artifact'
+            inputs:
+              artifact: 'EmployeeAPI'
+              path: '$(Pipeline.Workspace)'
+
+          - task: AzureWebApp@1
+            displayName: 'Deploy to Azure App Service'
+            inputs:
+              azureSubscription: 'sc-employeeapi-dev'
+              appType: 'webAppLinux'
+              appName: 'employeeapi-rakesh-dev'
+              package: '$(Pipeline.Workspace)/EmployeeAPI/EmployeeAPI.zip'
