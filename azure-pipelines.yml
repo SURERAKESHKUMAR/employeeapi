@@ -1,0 +1,35 @@
+
+trigger:
+  - main
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+variables:
+  buildConfiguration: 'Release'
+
+steps:
+  - task: UseDotNet@2
+    displayName: 'Install .NET SDK'
+    inputs:
+      packageType: 'sdk'
+      version: '10.x'
+
+  - script: dotnet restore EmployeeAPI/EmployeeAPI.csproj
+    displayName: 'Restore NuGet packages'
+
+  - script: dotnet build EmployeeAPI/EmployeeAPI.csproj --configuration $(buildConfiguration) --no-restore
+    displayName: 'Build EmployeeAPI'
+
+  - script: dotnet test EmployeeAPI/EmployeeAPI.csproj --configuration $(buildConfiguration) --no-build
+    displayName: 'Run tests'
+
+  - script: dotnet publish EmployeeAPI/EmployeeAPI.csproj --configuration $(buildConfiguration) --output $(Build.ArtifactStagingDirectory)/publish
+    displayName: 'Publish application'
+
+  - task: PublishBuildArtifacts@1
+    displayName: 'Publish build artifact'
+    inputs:
+      PathtoPublish: '$(Build.ArtifactStagingDirectory)/publish'
+      ArtifactName: 'EmployeeAPI'
+      publishLocation: 'Container'
