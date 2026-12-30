@@ -45,6 +45,17 @@ stages:
         archiveFile: '$(Build.ArtifactStagingDirectory)/EmployeeAPI.zip'
         replaceExistingArchive: true
 
+    - task: UniversalPackages@0
+      displayName: 'Publish EmployeeAPI to Azure Artifacts'
+      inputs:
+        command: 'publish'
+        publishDirectory: '$(Build.ArtifactStagingDirectory)'
+        feedsToUsePublish: 'internal'
+        vstsFeedPublish: 'EmployeeAPI-CICD/employeeapi-feed'
+        vstsFeedPackagePublish: 'employeeapi-deployment'
+        versionOption: 'patch'
+        packagePublishDescription: 'EmployeeAPI deployment package'
+
     - task: PublishPipelineArtifact@1
       displayName: 'Publish deployment artifact'
       inputs:
